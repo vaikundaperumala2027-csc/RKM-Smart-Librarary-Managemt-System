@@ -1,0 +1,535 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta
+      name="description"
+      content="Sign in to RKM Smart Library, your digital home for learning and discovery."
+    />
+    <meta name="theme-color" content="#07111d" />
+    <title>Sign in | RKM Smart Library</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Playfair+Display:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script src="script.js" defer></script>
+  </head>
+  <body>
+    <main class="page-shell">
+      <section class="welcome-panel" aria-labelledby="welcome-title">
+        <div class="ambient ambient-one" aria-hidden="true"></div>
+        <div class="ambient ambient-two" aria-hidden="true"></div>
+
+        <header class="brand">
+          <a class="brand-mark" href="#" aria-label="RKM Smart Library home">
+            <svg viewBox="0 0 48 48" aria-hidden="true">
+              <path d="M7 11.5c6.2-2.1 11.9-.9 17 3.2v24c-5.1-4.1-10.8-5.3-17-3.2v-24Z" />
+              <path d="M41 11.5c-6.2-2.1-11.9-.9-17 3.2v24c5.1-4.1 10.8-5.3 17-3.2v-24Z" />
+              <path d="M24 15v23.7" />
+              <path d="m31 8 1.5 3.5L36 13l-3.5 1.5L31 18l-1.5-3.5L26 13l3.5-1.5L31 8Z" />
+            </svg>
+          </a>
+          <div class="brand-copy">
+            <span class="brand-name">RKM</span>
+            <span class="brand-caption">SMART LIBRARY</span>
+          </div>
+        </header>
+
+        <div class="welcome-copy">
+          <p class="eyebrow"><span></span> YOUR NEXT CHAPTER STARTS HERE</p>
+          <h1 id="welcome-title">A world of ideas,<br />within <em>your reach.</em></h1>
+          <p class="welcome-description">
+            Discover a quieter kind of powerful. Explore knowledge, find your
+            focus, and make every study session count.
+          </p>
+        </div>
+
+        <div class="library-art" aria-hidden="true">
+          <div class="art-glow"></div>
+          <div class="art-shelf shelf-back">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+          </div>
+          <div class="art-shelf shelf-front">
+            <i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i>
+            <i></i><i></i><i></i>
+          </div>
+          <div class="art-book book-one"></div>
+          <div class="art-book book-two"></div>
+          <div class="art-book book-three"></div>
+          <div class="art-book book-four"></div>
+          <div class="art-book book-five"></div>
+          <div class="art-orbit orbit-one"></div>
+          <div class="art-orbit orbit-two"></div>
+          <div class="art-star star-one">✦</div>
+          <div class="art-star star-two">✧</div>
+          <div class="art-star star-three">·</div>
+          <div class="art-caption">
+            <span class="caption-rule"></span>
+            <span>KNOWLEDGE IS ALWAYS IN SEASON</span>
+          </div>
+        </div>
+
+        <footer class="welcome-footer">
+          <span>Curiosity has a home.</span>
+          <span class="footer-dot"></span>
+          <span>RKM Smart Library</span>
+        </footer>
+      </section>
+
+      <section class="login-panel" aria-labelledby="login-title">
+        <div class="login-topline">
+          <span class="open-status"><span></span> YOUR LIBRARY IS OPEN</span>
+          <span class="edition-label">EST. FOR THE CURIOUS</span>
+        </div>
+
+        <div class="login-content">
+          <div class="mobile-brand" aria-hidden="true">
+            <span class="mobile-brand-icon">R</span>
+            <span>RKM <small>SMART LIBRARY</small></span>
+          </div>
+          <p class="form-kicker">WELCOME BACK</p>
+          <h2 id="login-title">Sign in to your<br /><span>reading room.</span></h2>
+          <p class="form-intro">Pick up where your curiosity left off.</p>
+
+          <a class="google-signin" id="google-signin" href="/auth/google">
+            <span class="google-g" aria-hidden="true">G</span>
+            <span>Continue with Google</span>
+          </a>
+          <p class="google-signup-note" id="google-message" role="status" aria-live="polite">
+            New students can create a library account with Google.
+          </p>
+          <div class="form-divider"><span>OR SIGN IN WITH LIBRARY ID</span></div>
+
+          <form id="login-form" novalidate>
+            <div class="field-group">
+              <label for="library-id">Library ID or email</label>
+              <div class="input-wrap">
+                <svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="8" r="3.5"></circle>
+                  <path d="M5 20c.5-3.4 3.1-5.4 7-5.4s6.5 2 7 5.4"></path>
+                </svg>
+                <input
+                  id="library-id"
+                  name="libraryId"
+                  type="text"
+                  autocomplete="username"
+                  placeholder="e.g. rkm2024001"
+                  required
+                />
+              </div>
+              <span class="field-error" id="library-id-error"></span>
+            </div>
+
+            <div class="field-group">
+              <div class="label-row">
+                <label for="password">Password</label>
+              </div>
+              <div class="input-wrap">
+                <svg class="field-icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="5" y="10" width="14" height="11" rx="2"></rect>
+                  <path d="M8 10V7a4 4 0 0 1 8 0v3"></path>
+                </svg>
+                <input
+                  id="password"
+                  name="password"
+                  type="password"
+                  autocomplete="current-password"
+                  placeholder="Enter your password"
+                  required
+                />
+                <button
+                  class="password-toggle"
+                  id="password-toggle"
+                  type="button"
+                  aria-label="Show password"
+                  aria-pressed="false"
+                >
+                  <svg viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z"></path>
+                    <circle cx="12" cy="12" r="2.5"></circle>
+                  </svg>
+                </button>
+              </div>
+              <span class="field-error" id="password-error"></span>
+            </div>
+
+            <div class="form-options">
+              <label class="remember-option">
+                <input type="checkbox" name="remember" />
+                <span class="custom-checkbox" aria-hidden="true"></span>
+                <span>Remember me</span>
+              </label>
+              <span class="help-text">Need help? Ask your librarian</span>
+            </div>
+
+            <button class="sign-in-button" type="submit">
+              <span>Enter the library</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h13M13 6l6 6-6 6"></path>
+              </svg>
+            </button>
+            <p class="form-message" id="form-message" role="status" aria-live="polite"></p>
+          </form>
+
+          <div class="privacy-note">
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M10 2.5 16 5v4.3c0 3.8-2.2 6.4-6 8.2-3.8-1.8-6-4.4-6-8.2V5l6-2.5Z"></path>
+              <path d="m7.5 10 1.7 1.7 3.5-3.5"></path>
+            </svg>
+            <span>Your learning space, private and secure.</span>
+          </div>
+        </div>
+
+        <footer class="login-footer">
+          <span>© 2026 RKM Smart Library</span>
+          <span class="footer-separator"></span>
+          <span>Made for minds in motion</span>
+        </footer>
+      </section>
+    </main>
+
+    <main class="application-shell" id="app-shell" hidden>
+      <aside class="app-sidebar">
+        <a class="app-brand" href="#" aria-label="RKM Smart Library dashboard">
+          <span class="app-brand-mark">R</span>
+          <span>RKM <small>SMART LIBRARY</small></span>
+        </a>
+        <p class="nav-caption">LIBRARY</p>
+        <nav class="app-navigation" aria-label="Main navigation">
+          <button class="nav-item active" type="button" data-page="dashboard">
+            <span class="nav-symbol" aria-hidden="true">⌂</span> Overview
+          </button>
+          <button class="nav-item" type="button" data-page="books">
+            <span class="nav-symbol" aria-hidden="true">▤</span> Book catalogue
+          </button>
+          <button class="nav-item librarian-only" type="button" data-page="students">
+            <span class="nav-symbol" aria-hidden="true">♙</span> Students
+          </button>
+          <button class="nav-item librarian-only" type="button" data-page="locations">
+            <span class="nav-symbol" aria-hidden="true">▦</span> Racks &amp; shelves
+          </button>
+          <button class="nav-item admin-only" type="button" data-page="librarians">
+            <span class="nav-symbol" aria-hidden="true">♧</span> Librarians
+          </button>
+          <button class="nav-item" type="button" data-page="loans">
+            <span class="nav-symbol" aria-hidden="true">↔</span>
+            <span class="loans-nav-label">Issue &amp; return</span>
+          </button>
+        </nav>
+        <div class="sidebar-bottom">
+          <div class="sidebar-note">
+            <span class="sidebar-note-icon" aria-hidden="true">✦</span>
+            <p>A little reading goes a long way.</p>
+          </div>
+          <button class="logout-button" id="logout-button" type="button">
+            <span aria-hidden="true">↪</span> Sign out
+          </button>
+        </div>
+      </aside>
+
+      <section class="app-workspace">
+        <header class="app-topbar">
+          <div>
+            <p class="app-overline">RKM SMART LIBRARY <span>/</span> <span id="breadcrumb">OVERVIEW</span></p>
+            <h1 id="page-title">Overview</h1>
+          </div>
+          <div class="account-chip">
+            <span class="account-avatar" id="account-avatar">R</span>
+            <span class="account-details">
+              <strong id="account-name">Reader</strong>
+              <small id="account-role">Student</small>
+            </span>
+          </div>
+        </header>
+
+        <p class="app-notice" id="app-notice" role="status" aria-live="polite"></p>
+
+        <section class="app-page active" id="page-dashboard" data-page-panel="dashboard">
+          <div class="page-intro">
+            <div>
+              <p class="section-kicker">YOUR LIBRARY, AT A GLANCE</p>
+              <h2>Welcome, <span id="welcome-name">reader</span>.</h2>
+              <p>Find your next favourite, or pick up right where you left off.</p>
+            </div>
+          </div>
+          <div class="metrics-grid">
+            <article class="metric-card">
+              <span class="metric-icon books-icon" aria-hidden="true">▤</span>
+              <span class="metric-label">BOOK TITLES</span>
+              <strong id="metric-titles">0</strong>
+              <span class="metric-hint">in the catalogue</span>
+            </article>
+            <article class="metric-card">
+              <span class="metric-icon available-icon" aria-hidden="true">✧</span>
+              <span class="metric-label">AVAILABLE COPIES</span>
+              <strong id="metric-available">0</strong>
+              <span class="metric-hint">ready to discover</span>
+            </article>
+            <article class="metric-card">
+              <span class="metric-icon loans-icon" aria-hidden="true">↗</span>
+              <span class="metric-label">ON LOAN</span>
+              <strong id="metric-loans">0</strong>
+              <span class="metric-hint">currently checked out</span>
+            </article>
+            <article class="metric-card librarian-only">
+              <span class="metric-icon students-icon" aria-hidden="true">♙</span>
+              <span class="metric-label">STUDENTS</span>
+              <strong id="metric-students">0</strong>
+              <span class="metric-hint">registered readers</span>
+            </article>
+          </div>
+          <section class="content-card">
+            <div class="card-heading">
+              <div>
+                <p class="section-kicker">KEEP AN EYE ON WHAT'S OUT</p>
+                <h3 id="dashboard-loans-title">Recent loans</h3>
+              </div>
+              <button class="text-button" type="button" data-go-page="loans">View all <span aria-hidden="true">→</span></button>
+            </div>
+            <div class="table-scroll">
+              <table>
+                <thead>
+                  <tr><th>BOOK</th><th class="librarian-only">READER</th><th>DUE DATE</th><th>STATUS</th></tr>
+                </thead>
+                <tbody id="dashboard-loans"></tbody>
+              </table>
+              <p class="empty-state" id="dashboard-empty" hidden>No loans to show yet.</p>
+            </div>
+          </section>
+        </section>
+
+        <section class="app-page" id="page-books" data-page-panel="books" hidden>
+          <div class="page-intro">
+            <div>
+              <p class="section-kicker">DISCOVER YOUR NEXT READ</p>
+              <h2>Book catalogue</h2>
+              <p>Search titles, authors, subjects, and find each book's shelf.</p>
+            </div>
+          </div>
+          <section class="content-card catalogue-card">
+            <div class="catalogue-toolbar">
+              <form class="search-form" id="book-search-form">
+                <label class="sr-only" for="book-search">Search the catalogue</label>
+                <span aria-hidden="true">⌕</span>
+                <input id="book-search" type="search" placeholder="Search title, author, ISBN..." autocomplete="off" />
+                <button class="search-clear" id="book-search-clear" type="button" aria-label="Clear search" hidden>×</button>
+                <button class="secondary-button" type="submit">Search</button>
+              </form>
+              <button class="primary-button librarian-only" id="toggle-book-form" type="button">+ Add a book</button>
+            </div>
+            <div class="catalog-section-header">
+              <div>
+                <p class="section-kicker">BROWSE THE COLLECTION</p>
+                <h3>Books by section</h3>
+              </div>
+              <p>Sections are matched from each book's title and catalogue details.</p>
+            </div>
+            <div class="catalog-sections" id="book-sections" aria-label="Filter books by section"></div>
+            <div class="catalogue-filterbar" aria-label="Refine book results">
+              <label>Availability
+                <select id="book-availability">
+                  <option value="all">All books</option>
+                  <option value="available">Available now</option>
+                </select>
+              </label>
+              <label>Sort by
+                <select id="book-sort">
+                  <option value="title">Title (A-Z)</option>
+                  <option value="author">Author (A-Z)</option>
+                  <option value="availability">Most available</option>
+                </select>
+              </label>
+              <label>Per page
+                <select id="book-page-size">
+                  <option value="48">48 books</option>
+                  <option value="24">24 books</option>
+                  <option value="96">96 books</option>
+                </select>
+              </label>
+            </div>
+            <div class="catalogue-results-bar">
+              <p id="books-summary" role="status" aria-live="polite">Loading books…</p>
+            </div>
+            <form class="inline-form librarian-only" id="book-form" hidden>
+              <h3>Add a book</h3>
+              <div class="form-grid">
+                <label>Title<input name="title" maxlength="180" required /></label>
+                <label>Author<input name="author" maxlength="120" required /></label>
+                <label>ISBN <span class="optional-label">optional</span><input name="isbn" maxlength="17" /></label>
+                <label>Category<input name="category" maxlength="80" placeholder="General" /></label>
+                <label>Shelf<select name="shelfId" class="shelf-options" required><option value="">Choose a shelf</option></select></label>
+                <label>Number of copies<input name="totalCopies" type="number" min="1" max="100" value="1" required /></label>
+                <label>Cover image <span class="optional-label">optional · JPG, PNG, WebP</span><input name="image" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+              </div>
+              <div class="form-actions"><button class="primary-button" type="submit">Save book &amp; copies</button></div>
+            </form>
+            <div class="table-scroll">
+              <table>
+                <thead><tr><th>BOOK COVER</th><th>TITLE</th><th>AUTHOR</th><th>ISBN</th><th>LOCATION</th><th>RACK PHOTO</th><th>AVAILABLE</th><th class="librarian-only">IMAGE ACTION</th><th class="librarian-only">AVAILABLE BARCODES</th></tr></thead>
+                <tbody id="books-table"></tbody>
+              </table>
+              <div class="catalogue-empty" id="books-empty" role="status" hidden>
+                <p id="books-empty-message">No books found. Add the first title to get started.</p>
+                <button class="text-button" id="clear-book-filters" type="button">Clear search and filters</button>
+              </div>
+            </div>
+            <div class="catalogue-pagination" id="books-pagination" hidden>
+              <span id="books-page-label">Page 1 of 1</span>
+              <button class="secondary-button" id="books-load-more" type="button">Load more books</button>
+            </div>
+          </section>
+        </section>
+
+        <section class="app-page" id="page-students" data-page-panel="students" hidden>
+          <div class="page-intro">
+            <div>
+              <p class="section-kicker">YOUR READING COMMUNITY</p>
+              <h2>Student management</h2>
+              <p>Register library members and create their reader accounts.</p>
+            </div>
+          </div>
+          <section class="content-card">
+            <div class="card-heading"><div><p class="section-kicker">MEMBERS</p><h3>Registered students</h3></div></div>
+            <form class="inline-form" id="student-form">
+              <h3>Register a student</h3>
+              <div class="form-grid">
+                <label>Library ID<input name="libraryId" maxlength="32" required /></label>
+                <label>Full name<input name="name" maxlength="120" required /></label>
+                <label>Email <span class="optional-label">optional</span><input name="email" type="email" maxlength="254" /></label>
+                <label>Course / programme<input name="course" maxlength="120" /></label>
+                <label class="password-field">Temporary password<input name="password" type="password" minlength="12" autocomplete="new-password" required /></label>
+              </div>
+              <div class="form-actions"><button class="primary-button" type="submit">Create student account</button></div>
+            </form>
+            <div class="table-scroll">
+              <table><thead><tr><th>LIBRARY ID</th><th>STUDENT</th><th>EMAIL</th><th>COURSE / PROGRAMME</th></tr></thead><tbody id="students-table"></tbody></table>
+              <p class="empty-state" id="students-empty" hidden>No students registered yet.</p>
+            </div>
+          </section>
+        </section>
+
+        <section class="app-page" id="page-librarians" data-page-panel="librarians" hidden>
+          <div class="page-intro">
+            <div>
+              <p class="section-kicker">ACCESS &amp; ROLES</p>
+              <h2>Librarian accounts</h2>
+              <p>Only administrators can add library staff. Librarians sign in with their invited Google account.</p>
+            </div>
+          </div>
+          <section class="content-card">
+            <div class="card-heading"><div><p class="section-kicker">STAFF ACCESS</p><h3>Registered librarians</h3></div></div>
+            <form class="inline-form" id="librarian-form">
+              <h3>Add a librarian</h3>
+              <div class="form-grid">
+                <label>Full name<input name="name" maxlength="120" required /></label>
+                <label>Google account email<input name="email" type="email" maxlength="254" required /></label>
+              </div>
+              <div class="form-actions"><button class="primary-button" type="submit">Create librarian account</button></div>
+            </form>
+            <div class="table-scroll">
+              <table><thead><tr><th>LIBRARIAN</th><th>GOOGLE ACCOUNT</th><th>SIGN-IN STATUS</th></tr></thead><tbody id="librarians-table"></tbody></table>
+              <p class="empty-state" id="librarians-empty" hidden>No librarian accounts yet.</p>
+            </div>
+          </section>
+        </section>
+
+        <section class="app-page" id="page-locations" data-page-panel="locations" hidden>
+          <div class="page-intro">
+            <div>
+              <p class="section-kicker">A PLACE FOR EVERY BOOK</p>
+              <h2>Racks &amp; shelves</h2>
+              <p>Organise the physical collection so every copy can be found.</p>
+            </div>
+          </div>
+          <div class="location-forms">
+            <form class="content-card compact-form" id="rack-form">
+              <p class="section-kicker">START WITH A RACK</p><h3>Add a rack</h3>
+              <label>Rack code<input name="code" maxlength="32" placeholder="e.g. RACK-A" required /></label>
+              <label>Display name<input name="name" maxlength="100" placeholder="Literature &amp; Fiction" required /></label>
+              <label>Description <span class="optional-label">optional</span><input name="description" maxlength="240" /></label>
+              <label>Rack photo <span class="optional-label">optional · JPG, PNG, WebP</span><input name="image" type="file" accept="image/jpeg,image/png,image/webp" /></label>
+              <button class="primary-button" type="submit">Create rack</button>
+            </form>
+            <form class="content-card compact-form" id="shelf-form">
+              <p class="section-kicker">ADD A LOCATION</p><h3>Add a shelf</h3>
+              <label>Rack<select name="rackId" class="rack-options" required><option value="">Choose a rack</option></select></label>
+              <label>Shelf code<input name="code" maxlength="32" placeholder="e.g. A-01" required /></label>
+              <label>Display name<input name="name" maxlength="100" placeholder="Modern classics" required /></label>
+              <button class="primary-button" type="submit">Create shelf</button>
+            </form>
+          </div>
+          <section class="content-card">
+            <div class="card-heading"><div><p class="section-kicker">COLLECTION MAP</p><h3>Library locations</h3></div></div>
+            <div class="table-scroll"><table><thead><tr><th>RACK PHOTO</th><th>RACK</th><th>RACK NAME</th><th>SHELF</th><th>SHELF NAME</th><th>COPIES</th><th class="librarian-only">PHOTO ACTION</th></tr></thead><tbody id="locations-table"></tbody></table>
+              <p class="empty-state" id="locations-empty" hidden>No racks or shelves yet. Add a rack to begin.</p>
+            </div>
+          </section>
+        </section>
+
+        <section class="app-page" id="page-loans" data-page-panel="loans" hidden>
+          <div class="page-intro">
+            <div>
+              <p class="section-kicker" id="loans-kicker">CIRCULATION DESK</p>
+              <h2 id="loans-heading">Issue &amp; return</h2>
+              <p id="loans-description">Check out a copy to a student or record its return.</p>
+            </div>
+          </div>
+          <form class="content-card issue-form librarian-only" id="issue-form">
+            <div><p class="section-kicker">NEW CHECKOUT</p><h3>Issue a book</h3><p>Loans are due in 14 days.</p></div>
+            <label>Student library ID<input name="libraryId" maxlength="32" required /></label>
+            <label>Book copy barcode<input name="barcode" maxlength="64" required /></label>
+            <button class="primary-button" type="submit">Issue book</button>
+          </form>
+          <section class="content-card">
+            <div class="card-heading"><div><p class="section-kicker">CIRCULATION HISTORY</p><h3 id="loans-table-title">Active &amp; recent loans</h3></div></div>
+            <div class="table-scroll"><table><thead><tr><th>BOOK / BARCODE</th><th class="librarian-only">READER</th><th>ISSUED</th><th>DUE</th><th>STATUS</th><th class="librarian-only">ACTION</th></tr></thead><tbody id="loans-table"></tbody></table>
+              <p class="empty-state" id="loans-empty" hidden>No loans yet.</p>
+            </div>
+          </section>
+        </section>
+      </section>
+      <div class="library-chatbot">
+        <section class="chatbot-panel" id="chatbot-panel" aria-label="RKM Library AI chat" hidden>
+          <header class="chatbot-header">
+            <img src="/assets/rkm-library-bot.svg" alt="" class="chatbot-header-avatar" />
+            <div class="chatbot-header-copy">
+              <strong>RKM Library AI</strong>
+              <span>BOOK DISCOVERY ASSISTANT</span>
+            </div>
+            <button class="chatbot-close" id="chatbot-close" type="button" aria-label="Close chat">×</button>
+          </header>
+          <div class="chatbot-messages" id="chatbot-messages" aria-live="polite" aria-relevant="additions">
+            <div class="chatbot-message bot">
+              <img src="/assets/rkm-library-bot.svg" alt="" class="chatbot-message-avatar" />
+              <div class="chatbot-bubble">
+                <p>Hey! I’m your RKM Library assistant. Tell me what you’d like to learn, and I’ll find books with their shelf locations.</p>
+                <div class="chatbot-suggestions" aria-label="Suggested questions">
+                  <button type="button" data-chat-prompt="A textbook of modern algebra">Modern algebra</button>
+                  <button type="button" data-chat-prompt="Books about computer science">Computer science</button>
+                  <button type="button" data-chat-prompt="Beginner-friendly books on communication">Communication</button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <form class="chatbot-composer" id="chatbot-form">
+            <label class="sr-only" for="chatbot-input">Message RKM Library AI</label>
+            <input id="chatbot-input" name="query" type="text" maxlength="400" autocomplete="off" placeholder="Ask me anything about our books…" required />
+            <button id="chatbot-send" type="submit" aria-label="Send message">
+              <span aria-hidden="true">↑</span>
+            </button>
+          </form>
+          <p class="chatbot-footnote">Book suggestions come from the available library catalogue.</p>
+        </section>
+        <button class="chatbot-launcher" id="chatbot-launcher" type="button" aria-controls="chatbot-panel" aria-expanded="false">
+          <span class="chatbot-launcher-avatar"><img src="/assets/rkm-library-bot.svg" alt="" /></span>
+          <span class="chatbot-launcher-label"><strong>Ask RKM Library AI</strong><small>Need help finding a book?</small></span>
+          <span class="chatbot-launcher-icon" aria-hidden="true">✦</span>
+        </button>
+      </div>
+    </main>
+  </body>
+</html>

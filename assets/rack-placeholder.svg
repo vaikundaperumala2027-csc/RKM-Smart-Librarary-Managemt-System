@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 88" role="img" aria-labelledby="title">
+  <title id="title">Library rack photo placeholder</title>
+  <rect width="128" height="88" rx="8" fill="#eef2ef"/>
+  <path d="M24 19h80M24 44h80M24 69h80" stroke="#9e7950" stroke-linecap="round" stroke-width="5"/>
+  <path d="M31 18v-5h12v30H31zM48 20h13v23H48zM68 14h12v29H68zM86 20h12v23H86z" fill="#315653"/>
+  <path d="M37 18v20M54 23v15M74 18v20M92 23v15" stroke="#d7b579" stroke-width="2"/>
+</svg>
