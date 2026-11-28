@@ -1,8 +1,8 @@
 # RKM Smart Library
 
-A responsive digital library application with a Node.js/Express API and SQLite
-database, including Google sign-in, book/rack photos, and optional AI reading
-recommendations.
+A responsive digital library application with a Node.js/Express API, local
+SQLite development storage, and optional Supabase PostgreSQL and Storage for
+hosting, including Google sign-in and AI reading recommendations.
 
 ## Requirements
 
@@ -77,39 +77,52 @@ when configured, or staff can upload a cover from the book catalogue. Rack
 photos can be uploaded from **Racks & shelves**. Uploads are limited to 5 MB
 and JPG, PNG, or WebP.
 
-## Deploy on Render
+## Free deployment on Render and Supabase
 
-The repository includes a Render Blueprint in `render.yaml`. In Render, choose
-**New → Blueprint**, connect the GitHub repository
-`vaikundaperumala2027-csc/RKM-Smart-Librarary-Managemt-System`, and apply the
-Blueprint. It creates a Node web service and mounts a persistent disk at
-`/var/data` for the SQLite database and uploaded images. A paid web-service
-plan is required for the persistent disk; keep this SQLite-backed service at
-one instance.
+The Render Blueprint uses a free web service. Supabase supplies PostgreSQL for
+the catalogue, accounts, loans, and sessions, plus object storage for uploaded
+book and rack photos. The Render filesystem is temporary, so do not configure
+this hosted app to use its local SQLite database or upload directory.
 
-After the first deploy:
+1. Create a Supabase project. In **Storage**, create a **public** bucket named
+   `rkm-library`; public access is needed for the app to display book and rack
+   photos. Keep the service-role key private.
+2. In Supabase's database connection details, copy a PostgreSQL connection URI
+   suitable for external hosting. A Supabase pooler URI can be used if the
+   direct database connection is unavailable from Render.
+3. In Render, choose **New → Blueprint**, connect
+   `vaikundaperumala2027-csc/RKM-Smart-Librarary-Managemt-System`, and apply
+   `render.yaml`. When prompted, provide `DATABASE_URL`, `SUPABASE_URL`, and
+   `SUPABASE_SERVICE_ROLE_KEY`. These values belong only in Render's private
+   Environment settings; never commit them or paste them into source code.
+   The app creates its PostgreSQL tables when it starts.
+4. Copy the Render service's public `https://…onrender.com` URL. For Google
+   sign-in, set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and
+   `GOOGLE_CALLBACK_URL` to
+   `https://<your-service>.onrender.com/auth/google/callback`, then add that
+   callback and `https://<your-service>.onrender.com` as authorized Google
+   OAuth URLs. If using the AI assistant, set `GEMINI_API_KEY` in Render.
+5. To create the first administrator, run `npm run create-admin` from a
+   trusted local terminal with `DATABASE_URL`, `SUPABASE_URL`,
+   `SUPABASE_SERVICE_ROLE_KEY`, `RKM_ADMIN_ID`, `RKM_ADMIN_NAME`, and
+   `RKM_ADMIN_EMAIL` set for the hosted project. Add `RKM_ADMIN_PASSWORD` only
+   if password sign-in is needed; it must be at least 12 characters. Use the
+   Google account matching `RKM_ADMIN_EMAIL` to sign in.
 
-1. Copy the service's public `https://…onrender.com` URL.
-2. In the Render service's **Environment**, set `GOOGLE_CLIENT_ID`,
-   `GOOGLE_CLIENT_SECRET`, and `GOOGLE_CALLBACK_URL` to
-   `https://<your-service>.onrender.com/auth/google/callback`. Add that URL as
-   an authorized redirect URI in Google Cloud, and add
-   `https://<your-service>.onrender.com` as an authorized origin.
-3. If using the AI assistant, add `GEMINI_API_KEY` in Render's Environment.
-   Never put API keys in the repository or browser code.
-4. To create the first administrator, set `RKM_ADMIN_ID`, `RKM_ADMIN_NAME`,
-   and `RKM_ADMIN_EMAIL` in Render's Environment. In the service's Shell, run
-   `npm run create-admin` once. The admin email must be the Google account
-   used to sign in. Set `RKM_ADMIN_PASSWORD` only if password sign-in is
-   needed; it must be at least 12 characters.
+The Blueprint generates `RKM_SESSION_SECRET` and sets the storage bucket name.
+Free Render services may sleep when idle and take longer to answer the first
+request after sleeping. Supabase free-project limits and pause policies can
+also change; check the current Supabase plan details before relying on it for
+day-to-day library operations.
 
-`RKM_SESSION_SECRET`, `RKM_DB_PATH`, and `RKM_UPLOAD_DIR` are configured by the
-Blueprint. The workbook and local SQLite database are intentionally excluded
-from GitHub, so a new deployment starts with an empty catalogue. To import the
-workbook, first securely transfer it to the service's persistent disk, then
-run `npm run import-books -- /var/data/Final_updated.xlsx` in the service Shell.
-Run this import once; do not upload the database, workbook, API keys, or cover
-images to a public GitHub repository.
+The local SQLite database and workbook are not in GitHub and are **not copied**
+to Supabase automatically. To import catalogue rows from the workbook, first
+confirm that the catalogue data is approved for transfer to your Supabase
+project, then run `npm run import-books -- "C:\path\to\Final_updated.xlsx"`
+from a trusted terminal configured with the hosted database environment
+variables. This imports books, copies, and rack/shelf locations; it does not
+transfer local user accounts, loans, or existing image files. Do not upload
+the database, workbook, or credentials to a public GitHub repository.
 
 The catalogue also offers Management, Government Grand Commission, Diploma in
 Mechanical Engineering, Diploma in Automobile Engineering, Diploma in Computer

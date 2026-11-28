@@ -1,7 +1,7 @@
 'use strict';
 
 const ExcelJS = require('exceljs');
-const { createDatabase } = require('../database');
+const { createRuntimeDatabase } = require('../database');
 
 function cellValue(value) {
   if (value === null || value === undefined) return '';
@@ -54,6 +54,19 @@ function normalizeRackCode(value) {
 
 function bookKey(title, author, category) {
   return JSON.stringify([title, author, category].map((value) => value.trim().toLocaleLowerCase()));
+}
+
+async function insertRows(tx, table, columns, rows, returning) {
+  const inserted = [];
+  for (let offset = 0; offset < rows.length; offset += 250) {
+    const batch = rows.slice(offset, offset + 250);
+    const placeholders = batch
+      .map(() => `(${columns.map(() => '?').join(', ')})`)
+      .join(', ');
+    const sql = `INSERT INTO ${table} (${columns.join(', ')}) VALUES ${placeholders} RETURNING ${returning}`;
+    inserted.push(...await tx.prepare(sql).all(...batch.flat()));
+  }
+  return inserted;
 }
 
 async function readWorkbook(filePath) {
@@ -159,23 +172,17 @@ async function main() {
     return;
   }
 
-  const db = createDatabase();
+  const db = await createRuntimeDatabase();
   try {
-    const existingCopies = new Set(db.prepare('SELECT barcode FROM copies').all().map((row) => row.barcode.toLocaleLowerCase()));
+    const existingCopies = new Set((await db.prepare('SELECT barcode FROM copies').all())
+      .map((row) => row.barcode.toLocaleLowerCase()));
     const books = new Map();
-    for (const book of db.prepare('SELECT id, title, author, category FROM books').all()) {
+    for (const book of await db.prepare('SELECT id, title, author, category FROM books').all()) {
       books.set(bookKey(book.title, book.author, book.category), book.id);
     }
-    const racks = new Map(db.prepare('SELECT id, code FROM racks').all().map((rack) => [rack.code.toLocaleUpperCase(), rack.id]));
-    const shelves = new Map(db.prepare('SELECT id, rack_id, code FROM shelves').all()
+    const racks = new Map((await db.prepare('SELECT id, code FROM racks').all()).map((rack) => [rack.code.toLocaleUpperCase(), rack.id]));
+    const shelves = new Map((await db.prepare('SELECT id, rack_id, code FROM shelves').all())
       .map((shelf) => [`${shelf.rack_id}:${shelf.code.toLocaleUpperCase()}`, shelf.id]));
-    const addRack = db.prepare('INSERT INTO racks (code, name) VALUES (?, ?)');
-    const addShelf = db.prepare('INSERT INTO shelves (rack_id, code, name) VALUES (?, ?, ?)');
-    const addBook = db.prepare('INSERT INTO books (title, author, category, source, department) VALUES (?, ?, ?, ?, ?)');
-    const addCopy = db.prepare(`
-      INSERT INTO copies (book_id, barcode, shelf_id, source, purchase_date, price)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `);
     const report = {
       rowsRead: stats.rowsRead,
       booksCreated: 0,
@@ -188,47 +195,97 @@ async function main() {
       copiesWithUnassignedRack: 0,
     };
 
-    const importRows = db.transaction(() => {
+    await db.transaction(async (tx) => {
+      const importEntries = [];
       for (const entry of entries) {
         const barcodeKey = entry.barcode.toLocaleLowerCase();
         if (existingCopies.has(barcodeKey)) {
           report.duplicateBarcodesSkipped += 1;
           continue;
         }
-
-        let rackId = racks.get(entry.rackCode);
-        if (!rackId) {
-          rackId = addRack.run(entry.rackCode, entry.rackName).lastInsertRowid;
-          racks.set(entry.rackCode, rackId);
-        }
-        const shelfKey = `${rackId}:UNSPECIFIED`;
-        let shelfId = shelves.get(shelfKey);
-        if (!shelfId) {
-          shelfId = addShelf.run(rackId, 'UNSPECIFIED', 'Shelf not specified').lastInsertRowid;
-          shelves.set(shelfKey, shelfId);
-        }
-
-        const key = bookKey(entry.title, entry.author, entry.category);
-        let bookId = books.get(key);
-        if (!bookId) {
-          bookId = addBook.run(entry.title, entry.author, entry.category, entry.source, entry.department).lastInsertRowid;
-          books.set(key, bookId);
-          report.booksCreated += 1;
-        }
-        addCopy.run(bookId, entry.barcode, shelfId, entry.source, entry.purchaseDate, entry.price);
         existingCopies.add(barcodeKey);
-        report.copiesImported += 1;
-        if (entry.rackSource === 'barcode-mapping') {
-          report.rackMappingsUsed += 1;
-        }
-        if (entry.rackSource === 'unassigned') report.copiesWithUnassignedRack += 1;
+        importEntries.push(entry);
       }
-    });
 
-    importRows();
+      const newRackEntries = new Map();
+      for (const entry of importEntries) {
+        if (!racks.has(entry.rackCode) && !newRackEntries.has(entry.rackCode)) {
+          newRackEntries.set(entry.rackCode, entry.rackName);
+        }
+      }
+      const insertedRacks = await insertRows(
+        tx,
+        'racks',
+        ['code', 'name'],
+        [...newRackEntries].map(([code, name]) => [code, name]),
+        'id, code',
+      );
+      for (const rack of insertedRacks) racks.set(rack.code.toLocaleUpperCase(), rack.id);
+
+      const newShelves = new Map();
+      for (const entry of importEntries) {
+        const rackId = racks.get(entry.rackCode);
+        const shelfKey = `${rackId}:UNSPECIFIED`;
+        if (!shelves.has(shelfKey)) newShelves.set(rackId, 'UNSPECIFIED');
+      }
+      const insertedShelves = await insertRows(
+        tx,
+        'shelves',
+        ['rack_id', 'code', 'name'],
+        [...newShelves.keys()].map((rackId) => [rackId, 'UNSPECIFIED', 'Shelf not specified']),
+        'id, rack_id, code',
+      );
+      for (const shelf of insertedShelves) {
+        shelves.set(`${shelf.rack_id}:${shelf.code.toLocaleUpperCase()}`, shelf.id);
+      }
+
+      const newBooks = new Map();
+      for (const entry of importEntries) {
+        const key = bookKey(entry.title, entry.author, entry.category);
+        if (!books.has(key) && !newBooks.has(key)) newBooks.set(key, entry);
+      }
+      const insertedBooks = await insertRows(
+        tx,
+        'books',
+        ['title', 'author', 'category', 'source', 'department'],
+        [...newBooks.values()].map((entry) => [
+          entry.title,
+          entry.author,
+          entry.category,
+          entry.source,
+          entry.department,
+        ]),
+        'id, title, author, category',
+      );
+      for (const book of insertedBooks) {
+        books.set(bookKey(book.title, book.author, book.category), book.id);
+      }
+      report.booksCreated = insertedBooks.length;
+
+      const copyRows = importEntries.map((entry) => {
+        if (entry.rackSource === 'barcode-mapping') report.rackMappingsUsed += 1;
+        if (entry.rackSource === 'unassigned') report.copiesWithUnassignedRack += 1;
+        return [
+          books.get(bookKey(entry.title, entry.author, entry.category)),
+          entry.barcode,
+          shelves.get(`${racks.get(entry.rackCode)}:UNSPECIFIED`),
+          entry.source,
+          entry.purchaseDate,
+          entry.price,
+        ];
+      });
+      await insertRows(
+        tx,
+        'copies',
+        ['book_id', 'barcode', 'shelf_id', 'source', 'purchase_date', 'price'],
+        copyRows,
+        'id',
+      );
+      report.copiesImported = copyRows.length;
+    });
     console.log(JSON.stringify({ mode: 'imported', ...report }, null, 2));
   } finally {
-    db.close();
+    await db.close();
   }
 }
 

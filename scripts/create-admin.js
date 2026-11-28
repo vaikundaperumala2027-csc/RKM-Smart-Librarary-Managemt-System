@@ -1,7 +1,7 @@
 'use strict';
 
 const bcrypt = require('bcryptjs');
-const { createDatabase } = require('../database');
+const { createRuntimeDatabase } = require('../database');
 
 async function main() {
   const username = process.env.RKM_ADMIN_ID?.trim();
@@ -21,16 +21,16 @@ async function main() {
     throw new Error('RKM_ADMIN_PASSWORD must be at least 12 characters long.');
   }
 
-  const db = createDatabase();
+  const db = await createRuntimeDatabase();
   try {
     const passwordHash = password ? await bcrypt.hash(password, 12) : null;
-    db.prepare(`
+    await db.prepare(`
       INSERT INTO users (username, email, password_hash, role, display_name)
       VALUES (?, ?, ?, 'admin', ?)
     `).run(username, email, passwordHash, displayName);
     console.log(`Administrator created. Sign in with Google using ${email}.`);
   } finally {
-    db.close();
+    await db.close();
   }
 }
 

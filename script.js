@@ -89,6 +89,11 @@ function isLibrarian() {
   return currentUser && ['admin', 'librarian'].includes(currentUser.role);
 }
 
+function storedImageUrl(imagePath) {
+  if (!imagePath) return '';
+  return /^https?:\/\//i.test(imagePath) ? imagePath : `/uploads/${imagePath}`;
+}
+
 function imageElement(src, alt, className, placeholder) {
   const image = document.createElement('img');
   image.className = className;
@@ -221,7 +226,7 @@ async function loadLocations() {
     const row = document.createElement('tr');
     const photoCell = document.createElement('td');
     photoCell.append(imageElement(
-      location.rackImagePath ? `/uploads/${location.rackImagePath}` : '',
+      storedImageUrl(location.rackImagePath),
       `${location.rackName} rack`,
       'catalogue-image rack-thumbnail',
       '/assets/rack-placeholder.svg',
@@ -333,7 +338,7 @@ async function loadBooks(search = '', append = false) {
     const row = document.createElement('tr');
     const coverCell = document.createElement('td');
     coverCell.append(imageElement(
-      book.coverPath ? `/uploads/${book.coverPath}` : `/api/books/${book.id}/cover`,
+      storedImageUrl(book.coverPath) || `/api/books/${book.id}/cover`,
       `${book.title} cover`,
       'catalogue-image book-cover',
       bookCoverPlaceholder(book),
@@ -349,7 +354,7 @@ async function loadBooks(search = '', append = false) {
     const rackCell = document.createElement('td');
     const rackImage = book.rackImagePaths?.split(',').filter(Boolean)[0];
     rackCell.append(imageElement(
-      rackImage ? `/uploads/${rackImage}` : '',
+      storedImageUrl(rackImage),
       `Rack location for ${book.title}`,
       'catalogue-image rack-thumbnail',
       '/assets/rack-placeholder.svg',
@@ -807,7 +812,7 @@ function appendChatBook(bubble, book) {
   const card = document.createElement('article');
   card.className = 'chatbot-book';
   card.append(imageElement(
-    book.coverPath ? `/uploads/${book.coverPath}` : `/api/books/${book.id}/cover`,
+    storedImageUrl(book.coverPath) || `/api/books/${book.id}/cover`,
     `${book.title} cover`,
     'chatbot-book-cover',
     bookCoverPlaceholder(book),
@@ -822,7 +827,7 @@ function appendChatBook(bubble, book) {
   details.append(title, author, location);
   const rackImagePath = book.rackImagePaths?.split(',').filter(Boolean)[0];
   card.append(details, imageElement(
-    rackImagePath ? `/uploads/${rackImagePath}` : '',
+    storedImageUrl(rackImagePath),
     `Rack for ${book.title}`,
     'chatbot-rack-image',
     '/assets/rack-placeholder.svg',

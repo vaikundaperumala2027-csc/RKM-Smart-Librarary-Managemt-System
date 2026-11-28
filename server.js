@@ -11,7 +11,7 @@ const helmet = require('helmet');
 const multer = require('multer');
 const passportLibrary = require('passport');
 const { Strategy: GoogleStrategy } = require('passport-google-oauth20');
-const { createDatabase } = require('./database');
+const { createDatabaseAdapter, createRuntimeDatabase } = require('./database');
 
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const SESSION_SECRET = process.env.RKM_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
@@ -48,10 +48,9 @@ const BOOK_SECTIONS = [
   { id: 'magazines', name: 'Magazine', icon: '▧', where: catalogMatches('magazine', 'periodical', 'newsletter') },
 ];
 
-class SqliteSessionStore extends session.Store {
+class DatabaseSessionStore extends session.Store {
   constructor(db) {
     super();
-    this.db = db;
     this.getStatement = db.prepare('SELECT session_json, expires_at FROM sessions WHERE session_id = ?');
     this.setStatement = db.prepare(`
       INSERT INTO sessions (session_id, expires_at, session_json) VALUES (?, ?, ?)
@@ -63,51 +62,34 @@ class SqliteSessionStore extends session.Store {
   }
 
   get(sessionId, callback) {
-    try {
-      const row = this.getStatement.get(sessionId);
+    this.getStatement.get(sessionId).then((row) => {
       if (!row) return callback(null, null);
       if (row.expires_at <= Date.now()) {
-        this.deleteStatement.run(sessionId);
-        return callback(null, null);
+        return this.deleteStatement.run(sessionId).then(() => callback(null, null));
       }
       return callback(null, JSON.parse(row.session_json));
-    } catch (error) {
-      return callback(error);
-    }
+    }).catch(callback);
   }
 
   set(sessionId, sessionData, callback = () => {}) {
-    try {
-      const expiresAt = sessionData.cookie?.expires
-        ? new Date(sessionData.cookie.expires).getTime()
-        : Date.now() + SESSION_TTL_MS;
-      this.setStatement.run(sessionId, expiresAt, JSON.stringify(sessionData));
-      this.cleanupStatement.run(Date.now());
-      callback(null);
-    } catch (error) {
-      callback(error);
-    }
+    const expiresAt = sessionData.cookie?.expires
+      ? new Date(sessionData.cookie.expires).getTime()
+      : Date.now() + SESSION_TTL_MS;
+    this.setStatement.run(sessionId, expiresAt, JSON.stringify(sessionData))
+      .then(() => this.cleanupStatement.run(Date.now()))
+      .then(() => callback(null))
+      .catch(callback);
   }
 
   touch(sessionId, sessionData, callback = () => {}) {
-    try {
-      const expiresAt = sessionData.cookie?.expires
-        ? new Date(sessionData.cookie.expires).getTime()
-        : Date.now() + SESSION_TTL_MS;
-      this.touchStatement.run(expiresAt, sessionId);
-      callback(null);
-    } catch (error) {
-      callback(error);
-    }
+    const expiresAt = sessionData.cookie?.expires
+      ? new Date(sessionData.cookie.expires).getTime()
+      : Date.now() + SESSION_TTL_MS;
+    this.touchStatement.run(expiresAt, sessionId).then(() => callback(null)).catch(callback);
   }
 
   destroy(sessionId, callback = () => {}) {
-    try {
-      this.deleteStatement.run(sessionId);
-      callback(null);
-    } catch (error) {
-      callback(error);
-    }
+    this.deleteStatement.run(sessionId).then(() => callback(null)).catch(callback);
   }
 }
 
@@ -143,15 +125,15 @@ function publicUser(user) {
   };
 }
 
-function newLibraryId(db) {
+async function newLibraryId(db) {
   let libraryId;
   do {
     libraryId = `RKM-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
-  } while (db.prepare('SELECT 1 FROM students WHERE library_id = ?').get(libraryId));
+  } while (await db.prepare('SELECT 1 FROM students WHERE library_id = ?').get(libraryId));
   return libraryId;
 }
 
-function linkGoogleAccount(db, profile) {
+async function linkGoogleAccount(db, profile) {
   const emailEntry = profile.emails?.find((entry) => typeof entry.value === 'string');
   const email = emailEntry?.value.trim().toLowerCase();
   const verified = profile._json?.email_verified ?? profile._json?.verified_email ?? emailEntry?.verified;
@@ -159,8 +141,8 @@ function linkGoogleAccount(db, profile) {
     throw Object.assign(new Error('Google did not provide a verified email address.'), { status: 403 });
   }
 
-  const byGoogleId = db.prepare('SELECT * FROM users WHERE google_sub = ?').get(profile.id);
-  const byEmail = db.prepare('SELECT * FROM users WHERE email = ? COLLATE NOCASE').get(email);
+  const byGoogleId = await db.prepare('SELECT * FROM users WHERE google_sub = ?').get(profile.id);
+  const byEmail = await db.prepare('SELECT * FROM users WHERE email = ? COLLATE NOCASE').get(email);
   if (byGoogleId && byEmail && byGoogleId.id !== byEmail.id) {
     throw Object.assign(new Error('This Google account conflicts with an existing library account.'), { status: 409 });
   }
@@ -170,31 +152,32 @@ function linkGoogleAccount(db, profile) {
   }
 
   const name = String(profile.displayName || email.split('@')[0]).trim().slice(0, 120);
-  const register = db.transaction(() => {
+  return db.transaction(async (tx) => {
     let userId = existing?.id;
     if (existing) {
-      db.prepare('UPDATE users SET google_sub = COALESCE(google_sub, ?) WHERE id = ?')
+      await tx.prepare('UPDATE users SET google_sub = COALESCE(google_sub, ?) WHERE id = ?')
         .run(profile.id, userId);
-      if (existing.role === 'student' && !db.prepare('SELECT 1 FROM students WHERE user_id = ?').get(userId)) {
-        db.prepare('INSERT INTO students (user_id, library_id) VALUES (?, ?)').run(userId, newLibraryId(db));
+      if (existing.role === 'student' && !await tx.prepare('SELECT 1 FROM students WHERE user_id = ?').get(userId)) {
+        await tx.prepare('INSERT INTO students (user_id, library_id) VALUES (?, ?)')
+          .run(userId, await newLibraryId(tx));
       }
     } else {
       const username = `GOOGLE-${profile.id}`;
-      const user = db.prepare(`
+      const user = await tx.prepare(`
         INSERT INTO users (username, email, google_sub, role, display_name)
         VALUES (?, ?, ?, 'student', ?)
       `).run(username, email, profile.id, name);
       userId = user.lastInsertRowid;
-      db.prepare('INSERT INTO students (user_id, library_id) VALUES (?, ?)').run(userId, newLibraryId(db));
+      await tx.prepare('INSERT INTO students (user_id, library_id) VALUES (?, ?)')
+        .run(userId, await newLibraryId(tx));
     }
 
-    return db.prepare(`
+    return tx.prepare(`
       SELECT u.id, u.username, u.display_name, u.role, s.library_id, s.course
       FROM users u LEFT JOIN students s ON s.user_id = u.id
       WHERE u.id = ?
     `).get(userId);
   });
-  return register();
 }
 
 function text(value, field, maxLength = 160) {
@@ -251,7 +234,46 @@ function createImageReceiver() {
   });
 }
 
+function supabaseStorageConfig() {
+  const configuredUrl = process.env.SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!configuredUrl && !serviceKey) return null;
+  if (!configuredUrl || !serviceKey) {
+    throw new Error('Configure both SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY for Supabase Storage.');
+  }
+  const url = new URL(configuredUrl);
+  if (url.protocol !== 'https:' || url.pathname !== '/' || url.search || url.hash) {
+    throw new Error('SUPABASE_URL must be an HTTPS project URL without a path or query.');
+  }
+  return {
+    url: url.origin,
+    serviceKey,
+    bucket: process.env.SUPABASE_STORAGE_BUCKET || 'rkm-library',
+  };
+}
+
 async function saveImage(file, category) {
+  const storage = supabaseStorageConfig();
+  if (storage) {
+    const objectPath = `${category}/${crypto.randomUUID()}.${file.safeExtension}`;
+    const uploadUrl = `${storage.url}/storage/v1/object/${encodeURIComponent(storage.bucket)}/${objectPath}`;
+    const response = await fetch(uploadUrl, {
+      method: 'POST',
+      headers: {
+        apikey: storage.serviceKey,
+        Authorization: `Bearer ${storage.serviceKey}`,
+        'Content-Type': file.mimetype,
+        'x-upsert': 'false',
+      },
+      body: file.buffer,
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) {
+      throw new Error(`Supabase Storage upload failed with HTTP ${response.status}.`);
+    }
+    return `${storage.url}/storage/v1/object/public/${encodeURIComponent(storage.bucket)}/${objectPath}`;
+  }
+
   const directory = path.join(UPLOAD_DIRECTORY, category);
   await fs.mkdir(directory, { recursive: true });
   const filename = `${crypto.randomUUID()}.${file.safeExtension}`;
@@ -261,6 +283,29 @@ async function saveImage(file, category) {
 
 async function removeImage(relativePath) {
   if (!relativePath) return;
+  if (/^https:\/\//i.test(relativePath)) {
+    const storage = supabaseStorageConfig();
+    if (!storage) throw new Error('Supabase Storage credentials are required to remove this image.');
+    const publicPrefix = `${storage.url}/storage/v1/object/public/${encodeURIComponent(storage.bucket)}/`;
+    if (!relativePath.startsWith(publicPrefix)) {
+      throw new Error('Stored image URL is outside the configured Supabase Storage bucket.');
+    }
+    const objectPath = relativePath.slice(publicPrefix.length);
+    const response = await fetch(`${storage.url}/storage/v1/object/${encodeURIComponent(storage.bucket)}`, {
+      method: 'DELETE',
+      headers: {
+        apikey: storage.serviceKey,
+        Authorization: `Bearer ${storage.serviceKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ prefixes: [objectPath] }),
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!response.ok) {
+      throw new Error(`Supabase Storage deletion failed with HTTP ${response.status}.`);
+    }
+    return;
+  }
   const filePath = path.resolve(UPLOAD_DIRECTORY, relativePath);
   if (!filePath.startsWith(`${UPLOAD_DIRECTORY}${path.sep}`)) {
     throw new Error('Stored image path is outside the upload directory.');
@@ -269,8 +314,9 @@ async function removeImage(relativePath) {
 }
 
 function createApp(db, options = {}) {
+  db = createDatabaseAdapter(db);
   const app = express();
-  const sessionStore = new SqliteSessionStore(db);
+  const sessionStore = new DatabaseSessionStore(db);
   const passport = new passportLibrary.Passport();
   const receiveImage = createImageReceiver();
   const googleOAuthEnabled = Boolean(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET);
@@ -299,11 +345,7 @@ function createApp(db, options = {}) {
       callbackURL: process.env.GOOGLE_CALLBACK_URL || 'http://localhost:8080/auth/google/callback',
       state: true,
     }, (accessToken, refreshToken, profile, done) => {
-      try {
-        return done(null, linkGoogleAccount(db, profile));
-      } catch (error) {
-        return done(error);
-      }
+      linkGoogleAccount(db, profile).then((user) => done(null, user)).catch(done);
     }));
   }
 
@@ -311,13 +353,20 @@ function createApp(db, options = {}) {
   if (options.trustProxy || process.env.NODE_ENV === 'production') {
     app.set('trust proxy', options.trustProxy || 1);
   }
+  const supabaseImageOrigin = supabaseStorageConfig()?.url;
   app.use(helmet({
     contentSecurityPolicy: {
       directives: {
         'default-src': ["'self'"],
         'style-src': ["'self'", 'https://fonts.googleapis.com'],
         'font-src': ["'self'", 'https://fonts.gstatic.com'],
-        'img-src': ["'self'", 'data:', 'https://books.google.com', 'https://books.googleusercontent.com'],
+        'img-src': [
+          "'self'",
+          'data:',
+          'https://books.google.com',
+          'https://books.googleusercontent.com',
+          ...(supabaseImageOrigin ? [supabaseImageOrigin] : []),
+        ],
         'script-src': ["'self'"],
         'connect-src': ["'self'"],
         'base-uri': ["'self'"],
@@ -414,7 +463,7 @@ function createApp(db, options = {}) {
       return res.status(400).json({ error: 'The ID/email or password is too long.' });
     }
 
-    const user = db.prepare(`
+    const user = await db.prepare(`
       SELECT u.id, u.username, u.email, u.password_hash, u.role, u.display_name,
              s.library_id, s.course
       FROM users u
@@ -453,18 +502,22 @@ function createApp(db, options = {}) {
 
   app.get('/api/auth/me', requireAuthentication, (req, res) => res.json({ user: req.session.user }));
 
-  app.get('/api/dashboard', requireAuthentication, (req, res) => {
+  app.get('/api/dashboard', requireAuthentication, async (req, res) => {
     const isStaff = ['admin', 'librarian'].includes(req.session.user.role);
-    const stats = {
-      titles: db.prepare('SELECT COUNT(*) AS count FROM books').get().count,
-      availableCopies: db.prepare("SELECT COUNT(*) AS count FROM copies WHERE status = 'available'").get().count,
-      activeLoans: isStaff
-        ? db.prepare('SELECT COUNT(*) AS count FROM loans WHERE returned_at IS NULL').get().count
+    const [titleCount, availableCopyCount, activeLoanCount, studentCount] = await Promise.all([
+      db.prepare('SELECT COUNT(*) AS count FROM books').get(),
+      db.prepare("SELECT COUNT(*) AS count FROM copies WHERE status = 'available'").get(),
+      isStaff
+        ? db.prepare('SELECT COUNT(*) AS count FROM loans WHERE returned_at IS NULL').get()
         : db.prepare('SELECT COUNT(*) AS count FROM loans WHERE returned_at IS NULL AND student_user_id = ?')
-          .get(req.session.user.id).count,
-      students: isStaff
-        ? db.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'student'").get().count
-        : null,
+          .get(req.session.user.id),
+      isStaff ? db.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'student'").get() : null,
+    ]);
+    const stats = {
+      titles: titleCount.count,
+      availableCopies: availableCopyCount.count,
+      activeLoans: activeLoanCount.count,
+      students: studentCount?.count ?? null,
     };
     const loanQuery = `
       SELECT l.id, b.title, b.author, c.barcode, l.issued_at AS issuedAt,
@@ -479,12 +532,12 @@ function createApp(db, options = {}) {
       ORDER BY l.returned_at IS NULL DESC, l.due_at ASC
       LIMIT 8
     `;
-    const loans = isStaff ? db.prepare(loanQuery).all() : db.prepare(loanQuery).all(req.session.user.id);
+    const loans = isStaff ? await db.prepare(loanQuery).all() : await db.prepare(loanQuery).all(req.session.user.id);
     res.json({ stats, loans });
   });
 
-  app.get('/api/book-sections', requireAuthentication, (req, res) => {
-    const sectionCounts = db.prepare(`
+  app.get('/api/book-sections', requireAuthentication, async (req, res) => {
+    const sectionCounts = await db.prepare(`
       SELECT COUNT(*) AS totalBooks,
              ${BOOK_SECTIONS.map((section) => `COUNT(CASE WHEN ${section.where} THEN 1 END) AS "${section.id}"`).join(',\n             ')}
       FROM books b
@@ -498,7 +551,7 @@ function createApp(db, options = {}) {
     res.json({ sections, totalBooks: sectionCounts.totalBooks });
   });
 
-  app.get('/api/books', requireAuthentication, (req, res) => {
+  app.get('/api/books', requireAuthentication, async (req, res) => {
     if (req.query.search !== undefined && typeof req.query.search !== 'string') {
       return res.status(400).json({ error: 'Search must be a single value.' });
     }
@@ -541,9 +594,9 @@ function createApp(db, options = {}) {
       conditions.push("EXISTS (SELECT 1 FROM copies available_copy WHERE available_copy.book_id = b.id AND available_copy.status = 'available')");
     }
     const where = conditions.join(' AND ');
-    const total = db.prepare(`SELECT COUNT(*) AS total FROM books b WHERE ${where}`).get(...parameters).total;
+    const total = (await db.prepare(`SELECT COUNT(*) AS total FROM books b WHERE ${where}`).get(...parameters)).total;
     const totalPages = Math.ceil(total / pageSize);
-    const books = db.prepare(`
+    const books = await db.prepare(`
       SELECT b.id, b.title, b.author, b.isbn, b.category, b.source, b.department,
              b.cover_url AS coverUrl, b.cover_path AS coverPath,
              COUNT(c.id) AS totalCopies,
@@ -566,10 +619,14 @@ function createApp(db, options = {}) {
   app.get('/api/books/:bookId/cover', requireAuthentication, coverLookupLimiter, async (req, res) => {
     const bookId = Number(req.params.bookId);
     if (!Number.isSafeInteger(bookId) || bookId < 1) return res.status(400).end();
-    const book = db.prepare('SELECT id, title, author, isbn, cover_url, cover_path, cover_checked_at FROM books WHERE id = ?')
+    const book = await db.prepare('SELECT id, title, author, isbn, cover_url, cover_path, cover_checked_at FROM books WHERE id = ?')
       .get(bookId);
     if (!book) return res.status(404).end();
-    if (book.cover_path) return res.redirect(`/uploads/${book.cover_path}`);
+    if (book.cover_path) {
+      return res.redirect(/^https:\/\//i.test(book.cover_path)
+        ? book.cover_path
+        : `/uploads/${book.cover_path}`);
+    }
     if (book.cover_url) return res.redirect(book.cover_url);
 
     const lastCheckedAt = book.cover_checked_at ? new Date(book.cover_checked_at).getTime() : 0;
@@ -602,14 +659,14 @@ function createApp(db, options = {}) {
         coverUrl = candidate.href;
       }
     }
-    db.prepare('UPDATE books SET cover_url = ?, cover_checked_at = ? WHERE id = ?')
+    await db.prepare('UPDATE books SET cover_url = ?, cover_checked_at = ? WHERE id = ?')
       .run(coverUrl, new Date().toISOString(), bookId);
     if (!coverUrl) return res.status(404).end();
     return res.redirect(coverUrl);
   });
 
-  app.get('/api/locations', requireAuthentication, requireLibrarian, (req, res) => {
-    const rows = db.prepare(`
+  app.get('/api/locations', requireAuthentication, requireLibrarian, async (req, res) => {
+    const rows = await db.prepare(`
       SELECT r.id AS rackId, r.code AS rackCode, r.name AS rackName, r.description,
              r.image_path AS rackImagePath,
              sh.id AS shelfId, sh.code AS shelfCode, sh.name AS shelfName,
@@ -623,9 +680,9 @@ function createApp(db, options = {}) {
     res.json({ locations: rows });
   });
 
-  app.get('/api/students', requireAuthentication, requireLibrarian, (req, res) => {
+  app.get('/api/students', requireAuthentication, requireLibrarian, async (req, res) => {
     const search = typeof req.query.search === 'string' ? `%${req.query.search.trim()}%` : '%';
-    const students = db.prepare(`
+    const students = await db.prepare(`
       SELECT u.id, u.display_name AS name, u.email, s.library_id AS libraryId, s.course
       FROM students s JOIN users u ON u.id = s.user_id
       WHERE u.role = 'student'
@@ -648,20 +705,20 @@ function createApp(db, options = {}) {
     if (password.length < 12) return res.status(400).json({ error: 'Student password must be at least 12 characters.' });
 
     const passwordHash = await bcrypt.hash(password, 12);
-    const createStudent = db.transaction(() => {
-      const user = db.prepare(`
+    const student = await db.transaction(async (tx) => {
+      const user = await tx.prepare(`
         INSERT INTO users (username, email, password_hash, role, display_name)
         VALUES (?, ?, ?, 'student', ?)
       `).run(libraryId, email, passwordHash, name);
-      db.prepare('INSERT INTO students (user_id, library_id, course) VALUES (?, ?, ?)')
+      await tx.prepare('INSERT INTO students (user_id, library_id, course) VALUES (?, ?, ?)')
         .run(user.lastInsertRowid, libraryId, course);
       return { id: user.lastInsertRowid, libraryId, name, email, course };
     });
-    return res.status(201).json({ student: createStudent() });
+    return res.status(201).json({ student });
   });
 
-  app.get('/api/librarians', requireAuthentication, requireAdmin, (req, res) => {
-    const librarians = db.prepare(`
+  app.get('/api/librarians', requireAuthentication, requireAdmin, async (req, res) => {
+    const librarians = await db.prepare(`
       SELECT id, email, display_name AS name, google_sub IS NOT NULL AS googleLinked
       FROM users
       WHERE role = 'librarian'
@@ -682,13 +739,13 @@ function createApp(db, options = {}) {
     if (!googleOAuthEnabled && !passwordValue) {
       return res.status(503).json({ error: 'Configure Google OAuth or provide a password before creating a librarian account.' });
     }
-    if (db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(email)) {
+    if (await db.prepare('SELECT 1 FROM users WHERE email = ? COLLATE NOCASE').get(email)) {
       return res.status(409).json({ error: 'This email already belongs to a library account.' });
     }
 
     const passwordHash = passwordValue ? await bcrypt.hash(passwordValue, 12) : null;
     const username = `PENDING-${crypto.randomUUID()}`;
-    const result = db.prepare(`
+    const result = await db.prepare(`
       INSERT INTO users (username, email, password_hash, role, display_name)
       VALUES (?, ?, ?, 'librarian', ?)
     `).run(username, email, passwordHash, name);
@@ -703,7 +760,7 @@ function createApp(db, options = {}) {
     const description = typeof req.body?.description === 'string' ? req.body.description.trim().slice(0, 240) : '';
     const imagePath = req.file ? await saveImage(req.file, 'racks') : null;
     try {
-      const result = db.prepare('INSERT INTO racks (code, name, description, image_path) VALUES (?, ?, ?, ?)')
+      const result = await db.prepare('INSERT INTO racks (code, name, description, image_path) VALUES (?, ?, ?, ?)')
         .run(code, name, description, imagePath);
       return res.status(201).json({
         rack: { id: result.lastInsertRowid, code, name, description, imagePath },
@@ -718,11 +775,11 @@ function createApp(db, options = {}) {
     const rackId = Number(req.params.rackId);
     if (!Number.isSafeInteger(rackId) || rackId < 1) return res.status(400).json({ error: 'Invalid rack ID.' });
     if (!req.file) return res.status(400).json({ error: 'Choose an image to upload.' });
-    const rack = db.prepare('SELECT image_path FROM racks WHERE id = ?').get(rackId);
+    const rack = await db.prepare('SELECT image_path FROM racks WHERE id = ?').get(rackId);
     if (!rack) return res.status(404).json({ error: 'Rack was not found.' });
     const imagePath = await saveImage(req.file, 'racks');
     try {
-      db.prepare('UPDATE racks SET image_path = ? WHERE id = ?').run(imagePath, rackId);
+      await db.prepare('UPDATE racks SET image_path = ? WHERE id = ?').run(imagePath, rackId);
     } catch (error) {
       await removeImage(imagePath);
       throw error;
@@ -731,17 +788,17 @@ function createApp(db, options = {}) {
     return res.json({ imagePath });
   });
 
-  app.post('/api/shelves', requireAuthentication, requireLibrarian, (req, res) => {
+  app.post('/api/shelves', requireAuthentication, requireLibrarian, async (req, res) => {
     const rackId = Number(req.body?.rackId);
     const code = text(req.body?.code, 'Shelf code', 32);
     const name = text(req.body?.name, 'Shelf name', 100);
     if (!Number.isSafeInteger(rackId) || rackId < 1) {
       return res.status(400).json({ error: 'Choose a valid rack.' });
     }
-    if (!db.prepare('SELECT 1 FROM racks WHERE id = ?').get(rackId)) {
+    if (!await db.prepare('SELECT 1 FROM racks WHERE id = ?').get(rackId)) {
       return res.status(404).json({ error: 'Rack was not found.' });
     }
-    const result = db.prepare('INSERT INTO shelves (rack_id, code, name) VALUES (?, ?, ?)')
+    const result = await db.prepare('INSERT INTO shelves (rack_id, code, name) VALUES (?, ?, ?)')
       .run(rackId, code, name);
     res.status(201).json({ shelf: { id: result.lastInsertRowid, rackId, code, name } });
   });
@@ -767,7 +824,7 @@ function createApp(db, options = {}) {
     }
     if (isbn && !ISBN_PATTERN.test(isbn)) return res.status(400).json({ error: 'Enter a valid ISBN.' });
     if (!Number.isSafeInteger(shelfId) || shelfId < 1) return res.status(400).json({ error: 'Choose a shelf.' });
-    if (!db.prepare('SELECT 1 FROM shelves WHERE id = ?').get(shelfId)) {
+    if (!await db.prepare('SELECT 1 FROM shelves WHERE id = ?').get(shelfId)) {
       return res.status(404).json({ error: 'Shelf was not found.' });
     }
     if (!Number.isSafeInteger(totalCopies) || totalCopies < 1 || totalCopies > 100) {
@@ -775,23 +832,23 @@ function createApp(db, options = {}) {
     }
 
     const coverPath = req.file ? await saveImage(req.file, 'books') : null;
-    const createBook = db.transaction(() => {
-      const book = db.prepare(`
-        INSERT INTO books (title, author, isbn, category, source, department, cover_path)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-      `).run(title, author, isbn, category, source, department, coverPath);
-      const insertCopy = db.prepare(`
-        INSERT INTO copies (book_id, barcode, shelf_id, source, purchase_date, price)
-        VALUES (?, ?, ?, ?, ?, ?)
-      `);
-      for (let copyNumber = 1; copyNumber <= totalCopies; copyNumber += 1) {
-        const barcode = `RKM-${String(book.lastInsertRowid).padStart(6, '0')}-${String(copyNumber).padStart(3, '0')}`;
-        insertCopy.run(book.lastInsertRowid, barcode, shelfId, source, purchaseDate, priceValue);
-      }
-      return { id: book.lastInsertRowid, title, author, isbn, category, totalCopies, coverPath };
-    });
     try {
-      return res.status(201).json({ book: createBook() });
+      const book = await db.transaction(async (tx) => {
+        const insertedBook = await tx.prepare(`
+          INSERT INTO books (title, author, isbn, category, source, department, cover_path)
+          VALUES (?, ?, ?, ?, ?, ?, ?)
+        `).run(title, author, isbn, category, source, department, coverPath);
+        const insertCopy = tx.prepare(`
+          INSERT INTO copies (book_id, barcode, shelf_id, source, purchase_date, price)
+          VALUES (?, ?, ?, ?, ?, ?)
+        `);
+        for (let copyNumber = 1; copyNumber <= totalCopies; copyNumber += 1) {
+          const barcode = `RKM-${String(insertedBook.lastInsertRowid).padStart(6, '0')}-${String(copyNumber).padStart(3, '0')}`;
+          await insertCopy.run(insertedBook.lastInsertRowid, barcode, shelfId, source, purchaseDate, priceValue);
+        }
+        return { id: insertedBook.lastInsertRowid, title, author, isbn, category, totalCopies, coverPath };
+      });
+      return res.status(201).json({ book });
     } catch (error) {
       await removeImage(coverPath);
       throw error;
@@ -802,11 +859,11 @@ function createApp(db, options = {}) {
     const bookId = Number(req.params.bookId);
     if (!Number.isSafeInteger(bookId) || bookId < 1) return res.status(400).json({ error: 'Invalid book ID.' });
     if (!req.file) return res.status(400).json({ error: 'Choose a cover image to upload.' });
-    const book = db.prepare('SELECT cover_path FROM books WHERE id = ?').get(bookId);
+    const book = await db.prepare('SELECT cover_path FROM books WHERE id = ?').get(bookId);
     if (!book) return res.status(404).json({ error: 'Book was not found.' });
     const coverPath = await saveImage(req.file, 'books');
     try {
-      db.prepare('UPDATE books SET cover_path = ?, cover_url = NULL, cover_checked_at = ? WHERE id = ?')
+      await db.prepare('UPDATE books SET cover_path = ?, cover_url = NULL, cover_checked_at = ? WHERE id = ?')
         .run(coverPath, new Date().toISOString(), bookId);
     } catch (error) {
       await removeImage(coverPath);
@@ -842,7 +899,7 @@ function createApp(db, options = {}) {
       return res.status(500).json({ error: 'GEMINI_MODEL contains an invalid model name.' });
     }
 
-    const catalog = db.prepare(`
+    const catalog = await db.prepare(`
       SELECT b.id, b.title, b.author, b.category, b.cover_path AS coverPath,
              GROUP_CONCAT(DISTINCT CASE WHEN c.status = 'available' THEN r.code || ' / ' || sh.code END) AS locations,
              GROUP_CONCAT(DISTINCT CASE WHEN c.status = 'available' THEN r.image_path END) AS rackImagePaths,
@@ -931,7 +988,7 @@ function createApp(db, options = {}) {
       || !Array.isArray(result.recommendations)) {
       return res.status(502).json({ error: 'The AI assistant returned an invalid reply.' });
     }
-    const availableIds = new Set(catalog.map((book) => book.id));
+    const availableIds = new Set(catalog.map((book) => Number(book.id)));
     const recommendations = result.recommendations
       .filter((item) => item && typeof item === 'object'
         && availableIds.has(Number(item.bookId)) && typeof item.reason === 'string')
@@ -946,7 +1003,7 @@ function createApp(db, options = {}) {
   app.post('/api/chat', requireAuthentication, recommendationLimiter, libraryChatHandler);
   app.post('/api/recommendations', requireAuthentication, recommendationLimiter, libraryChatHandler);
 
-  app.get('/api/loans', requireAuthentication, (req, res) => {
+  app.get('/api/loans', requireAuthentication, async (req, res) => {
     const baseQuery = `
       SELECT l.id, l.issued_at AS issuedAt, l.due_at AS dueAt, l.returned_at AS returnedAt,
              c.barcode, b.title, b.author, s.library_id AS libraryId, u.display_name AS studentName
@@ -957,58 +1014,57 @@ function createApp(db, options = {}) {
       JOIN students s ON s.user_id = u.id
     `;
     const loans = ['admin', 'librarian'].includes(req.session.user.role)
-      ? db.prepare(`${baseQuery} ORDER BY l.returned_at IS NULL DESC, l.due_at ASC LIMIT 300`).all()
-      : db.prepare(`${baseQuery} WHERE l.student_user_id = ? ORDER BY l.returned_at IS NULL DESC, l.due_at ASC`)
+      ? await db.prepare(`${baseQuery} ORDER BY l.returned_at IS NULL DESC, l.due_at ASC LIMIT 300`).all()
+      : await db.prepare(`${baseQuery} WHERE l.student_user_id = ? ORDER BY l.returned_at IS NULL DESC, l.due_at ASC`)
         .all(req.session.user.id);
     res.json({ loans });
   });
 
-  app.post('/api/loans', requireAuthentication, requireLibrarian, (req, res) => {
+  app.post('/api/loans', requireAuthentication, requireLibrarian, async (req, res) => {
     const libraryId = text(req.body?.libraryId, 'Library ID', 32);
     const barcode = text(req.body?.barcode, 'Copy barcode', 64);
-    const student = db.prepare(`
+    const student = await db.prepare(`
       SELECT s.user_id FROM students s WHERE s.library_id = ? COLLATE NOCASE
     `).get(libraryId);
     if (!student) return res.status(404).json({ error: 'Student was not found.' });
-    const copy = db.prepare('SELECT id, status FROM copies WHERE barcode = ? COLLATE NOCASE').get(barcode);
+    const copy = await db.prepare('SELECT id, status FROM copies WHERE barcode = ? COLLATE NOCASE').get(barcode);
     if (!copy) return res.status(404).json({ error: 'Book copy was not found.' });
     if (copy.status !== 'available') return res.status(409).json({ error: 'This copy is already checked out.' });
 
     const issuedAt = new Date();
     const dueAt = new Date(issuedAt.getTime());
     dueAt.setDate(dueAt.getDate() + 14);
-    const issue = db.transaction(() => {
-      const reservedCopy = db.prepare("UPDATE copies SET status = 'loaned' WHERE id = ? AND status = 'available'")
+    const loanId = await db.transaction(async (tx) => {
+      const reservedCopy = await tx.prepare("UPDATE copies SET status = 'loaned' WHERE id = ? AND status = 'available'")
         .run(copy.id);
       if (reservedCopy.changes !== 1) {
         throw Object.assign(new Error('This copy is already checked out.'), { status: 409 });
       }
-      const result = db.prepare(`
+      const result = await tx.prepare(`
         INSERT INTO loans (student_user_id, copy_id, issued_by, issued_at, due_at)
         VALUES (?, ?, ?, ?, ?)
       `).run(student.user_id, copy.id, req.session.user.id, issuedAt.toISOString(), dueAt.toISOString());
       return result.lastInsertRowid;
     });
-    res.status(201).json({ loanId: issue(), dueAt: dueAt.toISOString() });
+    res.status(201).json({ loanId, dueAt: dueAt.toISOString() });
   });
 
-  app.post('/api/loans/:loanId/return', requireAuthentication, requireLibrarian, (req, res) => {
+  app.post('/api/loans/:loanId/return', requireAuthentication, requireLibrarian, async (req, res) => {
     const loanId = Number(req.params.loanId);
     if (!Number.isSafeInteger(loanId) || loanId < 1) return res.status(400).json({ error: 'Invalid loan ID.' });
-    const loan = db.prepare('SELECT id, copy_id, returned_at FROM loans WHERE id = ?').get(loanId);
+    const loan = await db.prepare('SELECT id, copy_id, returned_at FROM loans WHERE id = ?').get(loanId);
     if (!loan) return res.status(404).json({ error: 'Loan was not found.' });
     if (loan.returned_at) return res.status(409).json({ error: 'This loan has already been returned.' });
 
     const returnedAt = new Date().toISOString();
-    const returnCopy = db.transaction(() => {
-      const updateLoan = db.prepare('UPDATE loans SET returned_at = ? WHERE id = ? AND returned_at IS NULL')
+    await db.transaction(async (tx) => {
+      const updateLoan = await tx.prepare('UPDATE loans SET returned_at = ? WHERE id = ? AND returned_at IS NULL')
         .run(returnedAt, loanId);
       if (updateLoan.changes !== 1) {
         throw Object.assign(new Error('This loan has already been returned.'), { status: 409 });
       }
-      db.prepare("UPDATE copies SET status = 'available' WHERE id = ?").run(loan.copy_id);
+      await tx.prepare("UPDATE copies SET status = 'available' WHERE id = ?").run(loan.copy_id);
     });
-    returnCopy();
     res.json({ status: 'returned', returnedAt });
   });
 
@@ -1019,6 +1075,9 @@ function createApp(db, options = {}) {
     if (error.code === 'SQLITE_CONSTRAINT_UNIQUE') {
       return res.status(409).json({ error: 'A record with the same ID, email, ISBN, or code already exists.' });
     }
+    if (error.code === '23505') {
+      return res.status(409).json({ error: 'A record with the same ID, email, ISBN, or code already exists.' });
+    }
     console.error(error);
     return res.status(500).json({ error: 'An unexpected server error occurred.' });
   });
@@ -1027,15 +1086,21 @@ function createApp(db, options = {}) {
 }
 
 if (require.main === module) {
-  const db = createDatabase();
-  const app = createApp(db);
   const port = Number(process.env.PORT) || 8080;
-  app.listen(port, () => {
-    if (!process.env.RKM_SESSION_SECRET) {
-      console.warn('RKM_SESSION_SECRET is unset; active sessions will be invalidated when the server restarts.');
-    }
-    console.log(`RKM Smart Library is ready at http://localhost:${port}`);
-  });
+  createRuntimeDatabase()
+    .then((db) => {
+      const app = createApp(db);
+      app.listen(port, () => {
+        if (!process.env.RKM_SESSION_SECRET) {
+          console.warn('RKM_SESSION_SECRET is unset; active sessions will be invalidated when the server restarts.');
+        }
+        console.log(`RKM Smart Library is ready at http://localhost:${port}`);
+      });
+    })
+    .catch((error) => {
+      console.error('Failed to initialize the library database:', error);
+      process.exitCode = 1;
+    });
 }
 
 module.exports = { createApp };
