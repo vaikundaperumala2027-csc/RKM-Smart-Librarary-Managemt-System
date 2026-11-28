@@ -17,7 +17,9 @@ const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
 const SESSION_SECRET = process.env.RKM_SESSION_SECRET || crypto.randomBytes(32).toString('hex');
 const ISBN_PATTERN = /^[0-9Xx-]{10,17}$/;
 const LIBRARY_ID_PATTERN = /^[A-Z0-9][A-Z0-9_-]{2,31}$/i;
-const UPLOAD_DIRECTORY = path.join(__dirname, 'data', 'uploads');
+const UPLOAD_DIRECTORY = path.resolve(
+  process.env.RKM_UPLOAD_DIR || path.join(__dirname, 'data', 'uploads'),
+);
 const GOOGLE_BOOKS_API = 'https://www.googleapis.com/books/v1/volumes';
 const GOOGLE_GEMINI_API = 'https://generativelanguage.googleapis.com/v1beta/models';
 const CATALOG_TEXT_SQL = "LOWER(COALESCE(b.title, '') || ' ' || COALESCE(b.category, '') || ' ' || COALESCE(b.department, '') || ' ' || COALESCE(b.source, ''))";
@@ -306,6 +308,9 @@ function createApp(db, options = {}) {
   }
 
   app.disable('x-powered-by');
+  if (options.trustProxy || process.env.NODE_ENV === 'production') {
+    app.set('trust proxy', options.trustProxy || 1);
+  }
   app.use(helmet({
     contentSecurityPolicy: {
       directives: {

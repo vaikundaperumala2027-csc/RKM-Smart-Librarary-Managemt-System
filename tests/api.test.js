@@ -7,6 +7,10 @@ const path = require('node:path');
 const test = require('node:test');
 const bcrypt = require('bcryptjs');
 const { createDatabase } = require('../database');
+
+const originalUploadDirectory = process.env.RKM_UPLOAD_DIR;
+const testUploadDirectory = fs.mkdtempSync(path.join(os.tmpdir(), 'rkm-library-uploads-'));
+process.env.RKM_UPLOAD_DIR = testUploadDirectory;
 const { createApp } = require('../server');
 
 test('librarian manages circulation and students have read-only access', async (t) => {
@@ -43,13 +47,20 @@ test('librarian manages circulation and students have read-only access', async (
   db.prepare('INSERT INTO students (user_id, library_id, course) VALUES (?, ?, ?)')
     .run(student.lastInsertRowid, 'RKM2026001', 'Information Science');
 
-  const server = createApp(db, { sessionSecret: 'test-secret-with-more-than-32-characters', secureCookies: false })
+  const server = createApp(db, {
+    sessionSecret: 'test-secret-with-more-than-32-characters',
+    secureCookies: true,
+    trustProxy: 1,
+  })
     .listen(0, '127.0.0.1');
   await new Promise((resolve) => server.once('listening', resolve));
   t.after(async () => {
     await new Promise((resolve, reject) => server.close((error) => error ? reject(error) : resolve()));
     db.close();
     fs.rmSync(directory, { recursive: true, force: true });
+    fs.rmSync(testUploadDirectory, { recursive: true, force: true });
+    if (originalUploadDirectory === undefined) delete process.env.RKM_UPLOAD_DIR;
+    else process.env.RKM_UPLOAD_DIR = originalUploadDirectory;
   });
 
   const baseUrl = `http://127.0.0.1:${server.address().port}`;
@@ -57,17 +68,19 @@ test('librarian manages circulation and students have read-only access', async (
   assert.equal(botAsset.status, 200);
   assert.match(botAsset.headers.get('content-type'), /image\/svg\+xml/);
   let cookie = '';
+  let lastSetCookie = '';
   async function request(url, method = 'GET', body) {
     const response = await fetch(`${baseUrl}${url}`, {
       method,
       headers: {
+        'x-forwarded-proto': 'https',
         ...(body ? { 'content-type': 'application/json' } : {}),
         ...(cookie ? { cookie } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
     });
-    const setCookie = response.headers.get('set-cookie');
-    if (setCookie) cookie = setCookie.split(';', 1)[0];
+    lastSetCookie = response.headers.get('set-cookie') || '';
+    if (lastSetCookie) cookie = lastSetCookie.split(';', 1)[0];
     return { status: response.status, body: await response.json() };
   }
 
@@ -81,6 +94,8 @@ test('librarian manages circulation and students have read-only access', async (
     identifier: 'librarian',
     password: librarianPassword,
   })).status, 200);
+  assert.match(cookie, /^rkm\.sid=/);
+  assert.match(lastSetCookie, /;\s*secure(?:;|$)/i);
   const createdStudent = await request('/api/students', 'POST', {
     libraryId: 'RKM2026002',
     name: 'New Reader',
@@ -121,6 +136,18 @@ test('librarian manages circulation and students have read-only access', async (
   assert.equal(availableBook.availableCopies, 1);
   assert.equal(availableBook.availableBarcodes, 'RKM-000001-001');
   assert.equal(availableBook.locations, 'A / A-01');
+  const imageForm = new FormData();
+  imageForm.append('image', new Blob([Buffer.from('89504e470d0a1a0a', 'hex')], { type: 'image/png' }), 'cover.png');
+  const coverUpload = await fetch(`${baseUrl}/api/books/${availableBook.id}/cover`, {
+    method: 'POST',
+    headers: { cookie, 'x-forwarded-proto': 'https' },
+    body: imageForm,
+  });
+  assert.equal(coverUpload.status, 200);
+  const { coverPath } = await coverUpload.json();
+  assert.ok(fs.existsSync(path.join(testUploadDirectory, coverPath)));
+  const uploadedCover = await fetch(`${baseUrl}/uploads/${coverPath}`);
+  assert.equal(uploadedCover.status, 200);
 
   const secondBook = await request('/api/books', 'POST', {
     title: 'ZZZ Pagination Sample',

@@ -1,0 +1,21 @@
+services:
+  - type: web
+    name: rkm-smart-library
+    runtime: node
+    plan: starter
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /
+    disk:
+      name: rkm-library-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: RKM_DB_PATH
+        value: /var/data/library.sqlite
+      - key: RKM_UPLOAD_DIR
+        value: /var/data/uploads
+      - key: RKM_SESSION_SECRET
+        generateValue: true
